@@ -7,19 +7,23 @@ async fn main() {
 
     loop {
         clear_background(BEIGE);
-        if is_key_down(KeyCode::Right) {
-            x += 1.0;
-        }
-        if is_key_down(KeyCode::Left) {
-            x -= 1.0;
-        }
-        if is_key_down(KeyCode::Down) {
-            y += 1.0;
-        }
-        if is_key_down(KeyCode::Up) {
-            y -= 1.0;
-        }
+        move_player_ship(&mut x, &mut y);
         draw_circle(x, y, 16.0, YELLOW);
         next_frame().await
+    }
+}
+
+fn move_player_ship(x: &mut f32, y: &mut f32){
+    if is_key_down(KeyCode::Right) {
+        *x += 1.0;
+    }
+    if is_key_down(KeyCode::Left) {
+        *x -= 1.0;
+    }
+    if is_key_down(KeyCode::Down) {
+        *y += 1.0;
+    }
+    if is_key_down(KeyCode::Up) {
+        *y -= 1.0;
     }
 }
