@@ -1,5 +1,7 @@
 use macroquad::prelude::*;
 
+const MOVEMENT_SPEED: f32 = 200.0;
+
 #[macroquad::main("Macroquad tutorial")]
 async fn main() {
     let mut x = screen_width() / 2.0;
@@ -7,23 +9,24 @@ async fn main() {
 
     loop {
         clear_background(BEIGE);
-        move_player_ship(&mut x, &mut y);
+        let delta_time = get_frame_time();
+        move_player_ship(&delta_time, &mut x, &mut y);
         draw_circle(x, y, 16.0, YELLOW);
         next_frame().await
     }
 }
 
-fn move_player_ship(x: &mut f32, y: &mut f32){
+fn move_player_ship(delta_time: &f32, x: &mut f32, y: &mut f32){
     if is_key_down(KeyCode::Right) {
-        *x += 1.0;
+        *x += MOVEMENT_SPEED * delta_time;
     }
     if is_key_down(KeyCode::Left) {
-        *x -= 1.0;
+        *x -= MOVEMENT_SPEED * delta_time;
     }
     if is_key_down(KeyCode::Down) {
-        *y += 1.0;
+        *y += MOVEMENT_SPEED * delta_time;
     }
     if is_key_down(KeyCode::Up) {
-        *y -= 1.0;
+        *y -= MOVEMENT_SPEED * delta_time;
     }
 }
