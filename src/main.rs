@@ -13,6 +13,19 @@ impl Ship {
     fn new(size: f32, speed: f32, x: f32, y: f32) -> Self {
         Self { size, speed, x, y }
     }
+
+    fn collides_with(&self, other: &Self) -> bool {
+        self.rect().overlaps(&other.rect())
+    }
+
+    fn rect(&self) -> Rect {
+        Rect {
+            x: self.x - self.size / 2.0,
+            y: self.y - self.size / 2.0,
+            w: self.size,
+            h: self.size,
+        }
+    }
 }
 
 #[macroquad::main("Macroquad tutorial")]
@@ -21,18 +34,30 @@ async fn main() {
     
     let mut player = Ship::new(16.0, MOVEMENT_SPEED, screen_width() / 2.0, screen_height() / 2.0);
     let mut enemies: Vec<Ship> = vec![];
+    let mut game_over = false;
+    
     loop {
         clear_background(BEIGE);
         let delta_time = get_frame_time();
-        move_player_ship(&delta_time, &mut player);
+        
         draw_circle(player.x, player.y, player.size, YELLOW);
         spawn_enemies(&mut enemies);
         update_enemies(&delta_time, &mut enemies);
         remove_enemies(&mut enemies);
         draw_enemies(&enemies);
+
+        if game_over{
+            draw_game_over();
+        }
+        else{
+            move_player_ship(&delta_time, &mut player);
+            game_over = is_player_colliding_with_enemy(&player, &enemies);
+        }
+        
         next_frame().await
     }
 }
+
 
 fn move_player_ship(delta_time: &f32, ship: &mut Ship){
     if is_key_down(KeyCode::Right) {
@@ -83,4 +108,20 @@ fn draw_enemies(enemies: &Vec<Ship>) {
 
 fn remove_enemies(enemies: &mut Vec<Ship>) {
     enemies.retain(|enemy| enemy.y - enemy.size / 2.0 <= screen_height());
+}
+
+fn is_player_colliding_with_enemy(player: &Ship, enemies: &Vec<Ship>) -> bool {
+    enemies.iter().any(|enemy| player.collides_with(enemy))
+}
+
+fn draw_game_over(){
+    let text = "GAME OVER!";
+    let text_dimensions = measure_text(text, None, 50, 1.0);
+    draw_text(
+        text,
+        screen_width() / 2.0 - text_dimensions.width / 2.0,
+        screen_height() / 2.0,
+        50.0,
+        RED,
+    );
 }
