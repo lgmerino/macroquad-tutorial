@@ -48,6 +48,7 @@ async fn main() {
 
         if game_over{
             draw_game_over();
+            restart_game(&mut player, &mut enemies, &mut game_over);
         }
         else{
             move_player_ship(&delta_time, &mut player);
@@ -116,6 +117,7 @@ fn is_player_colliding_with_enemy(player: &Ship, enemies: &Vec<Ship>) -> bool {
 
 fn draw_game_over(){
     let text = "GAME OVER!";
+    let subtext = "Press SPACE to restart";
     let text_dimensions = measure_text(text, None, 50, 1.0);
     draw_text(
         text,
@@ -124,4 +126,21 @@ fn draw_game_over(){
         50.0,
         RED,
     );
+    let subtext_dimensions = measure_text(subtext, None, 30, 1.0);
+    draw_text(
+        subtext,
+        screen_width() / 2.0 - subtext_dimensions.width / 2.0,
+        screen_height() / 2.0 + 50.0,
+        30.0,
+        WHITE,
+    );
+}
+
+fn restart_game(player: &mut Ship, enemies: &mut Vec<Ship>, game_over: &mut bool) {
+    if is_key_pressed(KeyCode::Space) {
+        player.x = screen_width() / 2.0;
+        player.y = screen_height() / 2.0;
+        enemies.clear();
+        *game_over = false;
+    }
 }
