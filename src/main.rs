@@ -24,7 +24,7 @@ struct Bullet {
     x: f32,
     y: f32,
     damage: i16,
-    collided: bool,
+    collisions: u8,
 }
 
 impl Ship {
@@ -194,7 +194,7 @@ fn spawn_player_bullets(player: &Ship, bullets: &mut Vec<Bullet>) {
             speed: player.speed * 2.0,
             size: 5.0,
             damage: 30,
-            collided: false,
+            collisions: 1,
         });
     }
 }
@@ -203,14 +203,14 @@ fn update_player_bullets(delta_time: &f32, bullets: &mut Vec<Bullet>) {
     for bullet in bullets.iter_mut() {
         bullet.y -= bullet.speed * delta_time;
     }
-    bullets.retain(|bullet| bullet.y + bullet.size / 2.0 >= 0.0 && !bullet.collided);
+    bullets.retain(|bullet| bullet.y + bullet.size / 2.0 >= 0.0 && bullet.collisions > 0);
 }
 
 fn collide_player_bullets(bullets: &mut Vec<Bullet>, enemies: &mut Vec<Ship>) {
     for bullet in bullets.iter_mut() {
         for enemy in enemies.iter_mut() {
             if enemy.collides_with(bullet) {
-                bullet.collided = true;
+                bullet.collisions -= 1;
                 enemy.energy -= bullet.damage;
             }
         }
