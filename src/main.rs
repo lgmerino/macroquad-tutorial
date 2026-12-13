@@ -2,22 +2,49 @@ use macroquad::prelude::*;
 
 const MOVEMENT_SPEED: f32 = 200.0;
 
+trait Collidable {
+    fn collides_with(&self, other: &impl Collidable) -> bool{
+        self.rect().overlaps(&other.rect())
+    }
+
+    fn rect(&self) -> Rect;
+}
+
 struct Ship {
     size: f32,
     speed: f32,
     x: f32,
     y: f32,
+    energy: i16,
+}
+
+struct Bullet {
+    size: f32,
+    speed: f32,
+    x: f32,
+    y: f32,
+    damage: i16,
+    collided: bool,
 }
 
 impl Ship {
-    fn new(size: f32, speed: f32, x: f32, y: f32) -> Self {
-        Self { size, speed, x, y }
+    fn new(size: f32, speed: f32, x: f32, y: f32, energy: i16) -> Self {
+        Self { size, speed, x, y, energy }
     }
+}
 
-    fn collides_with(&self, other: &Self) -> bool {
-        self.rect().overlaps(&other.rect())
+impl Collidable for Ship {
+    fn rect(&self) -> Rect {
+        Rect {
+            x: self.x - self.size / 2.0,
+            y: self.y - self.size / 2.0,
+            w: self.size,
+            h: self.size,
+        }
     }
+}
 
+impl Collidable for Bullet {
     fn rect(&self) -> Rect {
         Rect {
             x: self.x - self.size / 2.0,
@@ -32,10 +59,16 @@ impl Ship {
 async fn main() {
     rand::srand(miniquad::date::now() as u64);
     
-    let mut player = Ship::new(16.0, MOVEMENT_SPEED, screen_width() / 2.0, screen_height() / 2.0);
+    let mut player = Ship::new(
+        16.0, 
+        MOVEMENT_SPEED, 
+        screen_width() / 2.0, 
+        screen_height() / 2.0,
+    100);
     let mut enemies: Vec<Ship> = vec![];
+    let mut player_bullets: Vec<Bullet> = vec![];
     let mut game_over = false;
-    
+
     loop {
         clear_background(BEIGE);
         let delta_time = get_frame_time();
@@ -43,12 +76,16 @@ async fn main() {
         draw_circle(player.x, player.y, player.size, YELLOW);
         spawn_enemies(&mut enemies);
         update_enemies(&delta_time, &mut enemies);
+        spawn_player_bullets(&player, &mut player_bullets);
+        update_player_bullets(&delta_time, &mut player_bullets);
+        collide_player_bullets(&mut player_bullets, &mut enemies);
+        draw_player_bullets(&player_bullets);
         remove_enemies(&mut enemies);
         draw_enemies(&enemies);
-
+        
         if game_over{
             draw_game_over();
-            restart_game(&mut player, &mut enemies, &mut game_over);
+            restart_game(&mut player, &mut enemies, &mut player_bullets, &mut game_over);
         }
         else{
             move_player_ship(&delta_time, &mut player);
@@ -81,6 +118,8 @@ fn update_enemies(delta_time: &f32, enemies: &mut Vec<Ship>) {
     for enemy in enemies.iter_mut() {
         enemy.y += enemy.speed * delta_time;
     }
+
+    enemies.retain(|enemy| enemy.y - enemy.size / 2.0 <= screen_height() && enemy.energy > 0);
 }
 
 fn spawn_enemies(enemies: &mut Vec<Ship>) {
@@ -91,6 +130,7 @@ fn spawn_enemies(enemies: &mut Vec<Ship>) {
             rand::gen_range(50.0, 150.0),
             rand::gen_range(size / 2.0, screen_width() - size / 2.0),
             -size,
+            1,
         ));
     }
 }
@@ -136,11 +176,49 @@ fn draw_game_over(){
     );
 }
 
-fn restart_game(player: &mut Ship, enemies: &mut Vec<Ship>, game_over: &mut bool) {
+fn restart_game(player: &mut Ship, enemies: &mut Vec<Ship>, player_bullets: &mut Vec<Bullet>, game_over: &mut bool) {
     if is_key_pressed(KeyCode::Space) {
         player.x = screen_width() / 2.0;
         player.y = screen_height() / 2.0;
         enemies.clear();
+        player_bullets.clear();
         *game_over = false;
+    }
+}
+
+fn spawn_player_bullets(player: &Ship, bullets: &mut Vec<Bullet>) {
+    if is_key_pressed(KeyCode::Space) {
+        bullets.push(Bullet {
+            x: player.x,
+            y: player.y,
+            speed: player.speed * 2.0,
+            size: 5.0,
+            damage: 30,
+            collided: false,
+        });
+    }
+}
+
+fn update_player_bullets(delta_time: &f32, bullets: &mut Vec<Bullet>) {
+    for bullet in bullets.iter_mut() {
+        bullet.y -= bullet.speed * delta_time;
+    }
+    bullets.retain(|bullet| bullet.y + bullet.size / 2.0 >= 0.0 && !bullet.collided);
+}
+
+fn collide_player_bullets(bullets: &mut Vec<Bullet>, enemies: &mut Vec<Ship>) {
+    for bullet in bullets.iter_mut() {
+        for enemy in enemies.iter_mut() {
+            if enemy.collides_with(bullet) {
+                bullet.collided = true;
+                enemy.energy -= bullet.damage;
+            }
+        }
+    }
+}
+
+fn draw_player_bullets(bullets: &Vec<Bullet>) {
+    for bullet in bullets {
+        draw_circle(bullet.x, bullet.y, bullet.size, YELLOW);
     }
 }
