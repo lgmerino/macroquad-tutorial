@@ -16,6 +16,7 @@ struct Ship {
     x: f32,
     y: f32,
     energy: i16,
+    points: u32,
 }
 
 struct Bullet {
@@ -28,8 +29,8 @@ struct Bullet {
 }
 
 impl Ship {
-    fn new(size: f32, speed: f32, x: f32, y: f32, energy: i16) -> Self {
-        Self { size, speed, x, y, energy }
+    fn new(size: f32, speed: f32, x: f32, y: f32, energy: i16, points: u32) -> Self {
+        Self { size, speed, x, y, energy, points }
     }
 }
 
@@ -64,10 +65,12 @@ async fn main() {
         MOVEMENT_SPEED, 
         screen_width() / 2.0, 
         screen_height() / 2.0,
-    100);
+        100,
+    0);
     let mut enemies: Vec<Ship> = vec![];
     let mut player_bullets: Vec<Bullet> = vec![];
     let mut game_over = false;
+    let mut score: u32 = 0;
 
     loop {
         clear_background(BEIGE);
@@ -78,14 +81,15 @@ async fn main() {
         update_enemies(&delta_time, &mut enemies);
         spawn_player_bullets(&player, &mut player_bullets);
         update_player_bullets(&delta_time, &mut player_bullets);
-        collide_player_bullets(&mut player_bullets, &mut enemies);
+        collide_player_bullets(&mut player_bullets, &mut enemies, &mut score);
         draw_player_bullets(&player_bullets);
         remove_enemies(&mut enemies);
         draw_enemies(&enemies);
+        display_score(&score);
         
         if game_over{
             draw_game_over();
-            restart_game(&mut player, &mut enemies, &mut player_bullets, &mut game_over);
+            restart_game(&mut player, &mut enemies, &mut player_bullets, &mut game_over, &mut score);
         }
         else{
             move_player_ship(&delta_time, &mut player);
@@ -131,6 +135,7 @@ fn spawn_enemies(enemies: &mut Vec<Ship>) {
             rand::gen_range(size / 2.0, screen_width() - size / 2.0),
             -size,
             1,
+            100,
         ));
     }
 }
@@ -176,16 +181,22 @@ fn draw_game_over(){
     );
 }
 
-fn restart_game(player: &mut Ship, enemies: &mut Vec<Ship>, player_bullets: &mut Vec<Bullet>, game_over: &mut bool) {
+fn restart_game(
+    player: &mut Ship,
+    enemies: &mut Vec<Ship>,
+    player_bullets: &mut Vec<Bullet>,
+    game_over: &mut bool,
+    score: &mut u32) {
     if is_key_pressed(KeyCode::Space) {
         player.x = screen_width() / 2.0;
         player.y = screen_height() / 2.0;
         enemies.clear();
         player_bullets.clear();
+        *score = 0;
         *game_over = false;
     }
 }
-
+    
 fn spawn_player_bullets(player: &Ship, bullets: &mut Vec<Bullet>) {
     if is_key_pressed(KeyCode::Space) {
         bullets.push(Bullet {
@@ -206,12 +217,13 @@ fn update_player_bullets(delta_time: &f32, bullets: &mut Vec<Bullet>) {
     bullets.retain(|bullet| bullet.y + bullet.size / 2.0 >= 0.0 && bullet.collisions > 0);
 }
 
-fn collide_player_bullets(bullets: &mut Vec<Bullet>, enemies: &mut Vec<Ship>) {
+fn collide_player_bullets(bullets: &mut Vec<Bullet>, enemies: &mut Vec<Ship>, score: &mut u32) {
     for bullet in bullets.iter_mut() {
         for enemy in enemies.iter_mut() {
             if enemy.collides_with(bullet) {
                 bullet.collisions -= 1;
                 enemy.energy -= bullet.damage;
+                *score += enemy.points;
             }
         }
     }
@@ -221,4 +233,16 @@ fn draw_player_bullets(bullets: &Vec<Bullet>) {
     for bullet in bullets {
         draw_circle(bullet.x, bullet.y, bullet.size, YELLOW);
     }
+}
+
+fn display_score(score: &u32) {
+    let text = format!("Score: {}", score);
+    let text_dimensions = measure_text(&text, None, 25, 1.0);
+    draw_text(
+        &text,
+        screen_width() - text_dimensions.width - 10.0,
+        35.0,
+        25.0,
+        WHITE,
+    );
 }
