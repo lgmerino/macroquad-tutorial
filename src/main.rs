@@ -1,4 +1,5 @@
 use macroquad::prelude::*;
+use macroquad_particles::{self as particles, ColorCurve, Emitter, EmitterConfig};
 
 const FRAGMENT_SHADER: &str = include_str!("starfield-shader.glsl");
 
@@ -96,6 +97,7 @@ async fn main() {
     let mut player_bullets: Vec<Bullet> = vec![];
     let mut game_state = GameState::MainMenu;
     let mut score: u32 = 0;
+    let mut explosions: Vec<(Emitter, Vec2)> = vec![];
 
     let mut direction_modifier: f32 = 0.0;
     let render_target = render_target(320, 150);
@@ -134,7 +136,7 @@ async fn main() {
         match game_state {
             GameState::MainMenu => {
                 exit_game();
-                restart_game(&mut player, &mut enemies, &mut player_bullets, &mut game_state, &mut score);
+                restart_game(&mut player, &mut enemies, &mut player_bullets, &mut game_state, &mut score, &mut explosions);
                 display_start_game_message();
             }
             GameState::Playing => {
@@ -145,13 +147,15 @@ async fn main() {
                 update_enemies(&delta_time, &mut enemies);
                 spawn_player_bullets(&player, &mut player_bullets);
                 update_player_bullets(&delta_time, &mut player_bullets);
-                collide_player_bullets(&mut player_bullets, &mut enemies, &mut score);
+                collide_player_bullets(&mut player_bullets, &mut enemies, &mut score, &mut explosions);
                 draw_player_bullets(&player_bullets);
                 remove_enemies(&mut enemies);
                 draw_enemies(&enemies);
                 display_score(&score);
                 pause_game(&mut game_state);
                 move_player_ship(&delta_time, &mut player, &mut direction_modifier);
+                remove_explosions(&mut explosions);
+                draw_explosions(&mut explosions);
                 if is_game_over(&player, &enemies){
                     game_state = GameState::GameOver;
                 }                
@@ -166,7 +170,7 @@ async fn main() {
             }
             GameState::GameOver => {
                 draw_game_over();
-                restart_game(&mut player, &mut enemies, &mut player_bullets, &mut game_state, &mut score);
+                restart_game(&mut player, &mut enemies, &mut player_bullets, &mut game_state, &mut score, &mut explosions);
             }
         }
         
@@ -268,12 +272,15 @@ fn restart_game(
     enemies: &mut Vec<Ship>,
     player_bullets: &mut Vec<Bullet>,
     game_state: &mut GameState,
-    score: &mut u32) {
+    score: &mut u32,
+    explosions: &mut Vec<(Emitter, Vec2)>,
+) {
     if is_key_pressed(KeyCode::Space) {
         player.x = screen_width() / 2.0;
         player.y = screen_height() / 2.0;
         enemies.clear();
         player_bullets.clear();
+        explosions.clear();
         *score = 0;
         *game_state = GameState::Playing;
     }
@@ -317,13 +324,20 @@ fn update_player_bullets(delta_time: &f32, bullets: &mut Vec<Bullet>) {
     bullets.retain(|bullet| bullet.y + bullet.size / 2.0 >= 0.0 && bullet.collisions > 0);
 }
 
-fn collide_player_bullets(bullets: &mut Vec<Bullet>, enemies: &mut Vec<Ship>, score: &mut u32) {
+fn collide_player_bullets(bullets: &mut Vec<Bullet>, enemies: &mut Vec<Ship>, score: &mut u32, explosions: &mut Vec<(Emitter, Vec2)>) {
     for bullet in bullets.iter_mut() {
         for enemy in enemies.iter_mut() {
             if enemy.collides_with(bullet) {
                 bullet.collisions -= 1;
                 enemy.energy -= bullet.damage;
                 *score += enemy.points;
+                explosions.push((
+                    Emitter::new(EmitterConfig {
+                        amount: enemy.size.round() as u32 * 2,
+                        ..particle_explosion()
+                    }),
+                    vec2(enemy.x, enemy.y),
+                ));
             }
         }
     }
@@ -373,4 +387,36 @@ fn resume_game(game_state: &mut GameState) {
         30.0,
         WHITE,
     );
+}
+
+fn particle_explosion() -> particles::EmitterConfig {
+    particles::EmitterConfig {
+        local_coords: false,
+        one_shot: true,
+        emitting: true,
+        lifetime: 0.7,
+        lifetime_randomness: 0.3,
+        explosiveness: 0.65,
+        initial_direction_spread: 2.0 * std::f32::consts::PI,
+        initial_velocity: 300.0,
+        initial_velocity_randomness: 0.8,
+        size: 3.0,
+        size_randomness: 0.3,
+        colors_curve: ColorCurve {
+            start: RED,
+            mid: ORANGE,
+            end: RED,
+        },
+        ..Default::default()
+    }
+}
+
+fn remove_explosions(explosions: &mut Vec<(Emitter, Vec2)>) {
+    explosions.retain(|(explosion, _)| explosion.config.emitting);
+}
+
+fn draw_explosions(explosions: &mut Vec<(Emitter, Vec2)>) {
+    for (explosion, coords) in explosions.iter_mut() {
+        explosion.draw(*coords);
+    }
 }
