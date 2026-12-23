@@ -1,5 +1,23 @@
 use macroquad::prelude::*;
 
+const FRAGMENT_SHADER: &str = include_str!("starfield-shader.glsl");
+
+const VERTEX_SHADER: &str = "#version 100
+attribute vec3 position;
+attribute vec2 texcoord;
+attribute vec4 color0;
+varying float iTime;
+
+uniform mat4 Model;
+uniform mat4 Projection;
+uniform vec4 _Time;
+
+void main() {
+    gl_Position = Projection * Model * vec4(position, 1);
+    iTime = _Time.x;
+}
+";
+
 const MOVEMENT_SPEED: f32 = 240.0;
 
 enum GameState {
@@ -79,8 +97,40 @@ async fn main() {
     let mut game_state = GameState::MainMenu;
     let mut score: u32 = 0;
 
+    let mut direction_modifier: f32 = 0.0;
+    let render_target = render_target(320, 150);
+    render_target.texture.set_filter(FilterMode::Nearest);
+    let material = load_material(
+        ShaderSource::Glsl {
+            vertex: VERTEX_SHADER,
+            fragment: FRAGMENT_SHADER,
+        },
+        MaterialParams {
+            uniforms: vec![
+                UniformDesc::new("iResolution", UniformType::Float2),
+                UniformDesc::new("direction_modifier", UniformType::Float1),
+            ],
+            ..Default::default()
+        },
+    )
+    .unwrap();
+
     loop {
-        clear_background(BEIGE);
+        clear_background(BLACK);
+        material.set_uniform("iResolution", (screen_width(), screen_height()));
+        material.set_uniform("direction_modifier", direction_modifier);
+        gl_use_material(&material);
+        draw_texture_ex(
+            &render_target.texture,
+            0.,
+            0.,
+            WHITE,
+            DrawTextureParams {
+                dest_size: Some(vec2(screen_width(), screen_height())),
+                ..Default::default()
+            },
+        );
+        gl_use_default_material();
         match game_state {
             GameState::MainMenu => {
                 exit_game();
@@ -101,7 +151,7 @@ async fn main() {
                 draw_enemies(&enemies);
                 display_score(&score);
                 pause_game(&mut game_state);
-                move_player_ship(&delta_time, &mut player);
+                move_player_ship(&delta_time, &mut player, &mut direction_modifier);
                 if is_game_over(&player, &enemies){
                     game_state = GameState::GameOver;
                 }                
@@ -125,12 +175,14 @@ async fn main() {
 }
 
 
-fn move_player_ship(delta_time: &f32, ship: &mut Ship){
+fn move_player_ship(delta_time: &f32, ship: &mut Ship, direction_modifier: &mut f32){
     if is_key_down(KeyCode::Right) {
         ship.x += ship.speed * delta_time;
+        *direction_modifier += 0.05 * delta_time;
     }
     if is_key_down(KeyCode::Left) {
         ship.x -= ship.speed * delta_time;
+        *direction_modifier -= 0.05 * delta_time;
     }
     if is_key_down(KeyCode::Down) {
         ship.y += ship.speed * delta_time;
