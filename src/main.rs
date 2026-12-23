@@ -1,6 +1,13 @@
 use macroquad::prelude::*;
 
-const MOVEMENT_SPEED: f32 = 200.0;
+const MOVEMENT_SPEED: f32 = 240.0;
+
+enum GameState {
+    MainMenu,
+    Playing,
+    Paused,
+    GameOver,
+}
 
 trait Collidable {
     fn collides_with(&self, other: &impl Collidable) -> bool{
@@ -69,31 +76,48 @@ async fn main() {
     0);
     let mut enemies: Vec<Ship> = vec![];
     let mut player_bullets: Vec<Bullet> = vec![];
-    let mut game_over = false;
+    let mut game_state = GameState::MainMenu;
     let mut score: u32 = 0;
 
     loop {
         clear_background(BEIGE);
-        let delta_time = get_frame_time();
+        match game_state {
+            GameState::MainMenu => {
+                exit_game();
+                restart_game(&mut player, &mut enemies, &mut player_bullets, &mut game_state, &mut score);
+                display_start_game_message();
+            }
+            GameState::Playing => {
+                let delta_time = get_frame_time();
         
-        draw_circle(player.x, player.y, player.size, YELLOW);
-        spawn_enemies(&mut enemies);
-        update_enemies(&delta_time, &mut enemies);
-        spawn_player_bullets(&player, &mut player_bullets);
-        update_player_bullets(&delta_time, &mut player_bullets);
-        collide_player_bullets(&mut player_bullets, &mut enemies, &mut score);
-        draw_player_bullets(&player_bullets);
-        remove_enemies(&mut enemies);
-        draw_enemies(&enemies);
-        display_score(&score);
-        
-        if game_over{
-            draw_game_over();
-            restart_game(&mut player, &mut enemies, &mut player_bullets, &mut game_over, &mut score);
-        }
-        else{
-            move_player_ship(&delta_time, &mut player);
-            game_over = is_player_colliding_with_enemy(&player, &enemies);
+                draw_circle(player.x, player.y, player.size, YELLOW);
+                spawn_enemies(&mut enemies);
+                update_enemies(&delta_time, &mut enemies);
+                spawn_player_bullets(&player, &mut player_bullets);
+                update_player_bullets(&delta_time, &mut player_bullets);
+                collide_player_bullets(&mut player_bullets, &mut enemies, &mut score);
+                draw_player_bullets(&player_bullets);
+                remove_enemies(&mut enemies);
+                draw_enemies(&enemies);
+                display_score(&score);
+                pause_game(&mut game_state);
+                move_player_ship(&delta_time, &mut player);
+                if is_game_over(&player, &enemies){
+                    game_state = GameState::GameOver;
+                }                
+            }
+            GameState::Paused => {
+                draw_circle(player.x, player.y, player.size, YELLOW);
+                draw_player_bullets(&player_bullets);
+                draw_enemies(&enemies);
+                display_score(&score);
+                resume_game(&mut game_state);
+                
+            }
+            GameState::GameOver => {
+                draw_game_over();
+                restart_game(&mut player, &mut enemies, &mut player_bullets, &mut game_state, &mut score);
+            }
         }
         
         next_frame().await
@@ -181,11 +205,17 @@ fn draw_game_over(){
     );
 }
 
+fn exit_game() {
+    if is_key_pressed(KeyCode::Escape) {
+        std::process::exit(0);
+    }
+}
+
 fn restart_game(
     player: &mut Ship,
     enemies: &mut Vec<Ship>,
     player_bullets: &mut Vec<Bullet>,
-    game_over: &mut bool,
+    game_state: &mut GameState,
     score: &mut u32) {
     if is_key_pressed(KeyCode::Space) {
         player.x = screen_width() / 2.0;
@@ -193,10 +223,28 @@ fn restart_game(
         enemies.clear();
         player_bullets.clear();
         *score = 0;
-        *game_over = false;
+        *game_state = GameState::Playing;
     }
 }
-    
+
+fn pause_game(game_state: &mut GameState) {
+    if is_key_pressed(KeyCode::P) || is_key_pressed(KeyCode::Escape) {
+        *game_state = GameState::Paused;
+    }
+}
+
+fn display_start_game_message() {
+    let text = "Press SPACE to start";
+    let text_dimensions = measure_text(text, None, 50, 1.0);
+    draw_text(
+        text,
+        screen_width() / 2.0 - text_dimensions.width / 2.0,
+        screen_height() / 2.0,
+        50.0,
+        WHITE,
+    );
+}
+
 fn spawn_player_bullets(player: &Ship, bullets: &mut Vec<Bullet>) {
     if is_key_pressed(KeyCode::Space) {
         bullets.push(Bullet {
@@ -243,6 +291,34 @@ fn display_score(score: &u32) {
         screen_width() - text_dimensions.width - 10.0,
         35.0,
         25.0,
+        WHITE,
+    );
+}
+
+fn is_game_over(player: &Ship, enemies: &Vec<Ship>) -> bool {
+    is_player_colliding_with_enemy(&player, &enemies)
+}
+
+fn resume_game(game_state: &mut GameState) {
+    if is_key_pressed(KeyCode::Space) {
+        *game_state = GameState::Playing;
+    }
+    let text = "Paused";
+    let text_dimensions = measure_text(text, None, 50, 1.0);
+    draw_text(
+        text,
+        screen_width() / 2.0 - text_dimensions.width / 2.0,
+        screen_height() / 2.0,
+        50.0,
+        WHITE,
+    );
+    let text = "Press SPACE to resume";
+    let text_dimensions = measure_text(text, None, 30, 1.0);
+    draw_text(
+        text,
+        screen_width() / 2.0 - text_dimensions.width / 2.0,
+        screen_height() / 2.0 + 40.0,
+        30.0,
         WHITE,
     );
 }
